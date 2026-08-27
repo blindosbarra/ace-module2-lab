@@ -21,6 +21,25 @@ function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
 }
 
+function isSafeExpression (code: string): boolean {
+  if (!code || code.length > 100) return false
+
+  const singleQuoteRegex = /^'[^'\\]*(?:\\.[^'\\]*)*'$/
+  const doubleQuoteRegex = /^"[^"\\]*(?:\\.[^"\\]*)*"$/
+  const backtickRegex = /^`[^`\\]*(?:\\.[^`\\]*)*`$/
+
+  if (singleQuoteRegex.test(code)) return true
+  if (doubleQuoteRegex.test(code)) return true
+  if (backtickRegex.test(code)) {
+    return !code.includes('${')
+  }
+
+  const arithmeticRegex = /^[0-9+\-*/%\s()]+$/
+  if (arithmeticRegex.test(code)) return true
+
+  return false
+}
+
 export function getUserProfile () {
   return async (req: Request, res: Response, next: NextFunction) => {
     let template: string
@@ -55,15 +74,15 @@ export function getUserProfile () {
       req.app.locals.abused_ssti_bug = true
       const code = username?.substring(2, username.length - 1)
       try {
-        if (!code) {
-          throw new Error('Username is null')
+        if (!code || !isSafeExpression(code)) {
+          throw new Error('Unsafe username or expression')
         }
         username = eval(code) // eslint-disable-line no-eval
       } catch (err) {
-        username = '\\' + username
+        username = '\\\\' + username
       }
     } else {
-      username = '\\' + username
+      username = '\\\\' + username
     }
 
     const themeKey = config.get<string>('application.theme') as keyof typeof themes
